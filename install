@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+
+# Sets up Claude Code on this Mac: links the files in claude/ into ~/.claude/,
+# clones the two mods, and copies ExamTrack's skills if claude-shared is here.
+# Safe to run again. A file it would replace is moved to ~/.claude/backups/.
+
+set -euo pipefail
+
+REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
+SRC="$REPO/claude"
+DEST="$HOME/.claude"
+REPOS="$HOME/Personal/repos" # settings.json names this folder
+SHARED="${CLAUDE_SHARED:-$REPOS/claude-shared/main}"
+BACKUP="$DEST/backups/cc-setup-$(date +%Y%m%d-%H%M%S)"
+
+LINKS=(
+  CLAUDE.md
+  settings.json
+  keybindings.json
+  statusline-command.sh
+  hooks/context-mode-cache-heal.mjs
+  skills/pr-summary
+)
+MODS=(cc-readable-transcript cc-code-map)
+SHARED_SKILLS=(diagnose examtrack-code-style grill-me iterate pr-merge rate-project)
+
+link_files() {
+  local file target
+  for file in "${LINKS[@]}"; do
+    target="$DEST/$file"
+    mkdir -p "$(dirname "$target")"
+    if [ -e "$target" ] && [ ! -L "$target" ]; then
+      mkdir -p "$(dirname "$BACKUP/$file")"
+      mv "$target" "$BACKUP/$file"
+      echo "Moved your old $file to $BACKUP/"
+    fi
+    ln -sfn "$SRC/$file" "$target"
+    echo "Linked $file"
+  done
+}
+
+fetch_mods() {
+  local mod
+  mkdir -p "$REPOS"
+  for mod in "${MODS[@]}"; do
+    [ -d "$REPOS/$mod" ] || git clone "https://github.com/paulalden/$mod" "$REPOS/$mod"
+  done
+}
+
+copy_shared_skills() {
+  local skill
+  if [ ! -d "$SHARED/skills" ]; then
+    echo "No claude-shared at $SHARED, so ExamTrack's skills are left out."
+    return
+  fi
+  for skill in "${SHARED_SKILLS[@]}"; do
+    [ ! -e "$DEST/skills/$skill" ] || continue
+    cp -R "$SHARED/skills/$skill" "$DEST/skills/$skill"
+    echo "Copied skill $skill"
+  done
+}
+
+link_files
+fetch_mods
+copy_shared_skills
+
+if [ ! "$REPO" -ef "$REPOS/cc-setup" ]; then
+  echo "Note: settings.json expects this repo at $REPOS/cc-setup."
+  echo "Until it's there, the timestamps plugin won't load."
+fi
+command -v jq >/dev/null || echo "Note: install jq. The status line and one hook need it."
+echo "Done. Restart Claude Code."
