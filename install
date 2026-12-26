@@ -2,6 +2,7 @@
 
 # Sets up Claude Code on this Mac: links the files in claude/ into ~/.claude/,
 # clones the two mods, and copies ExamTrack's skills if claude-shared is here.
+# Without my Kitty colours, settings.json is written with standard ones instead.
 # Safe to run again. A file it would replace is moved to ~/.claude/backups/.
 
 set -euo pipefail
@@ -15,7 +16,6 @@ BACKUP="$DEST/backups/cc-setup-$(date +%Y%m%d-%H%M%S)"
 
 LINKS=(
   CLAUDE.md
-  settings.json
   keybindings.json
   statusline-command.sh
   hooks/context-mode-cache-heal.mjs
@@ -24,19 +24,45 @@ LINKS=(
 MODS=(cc-readable-transcript cc-code-map)
 SHARED_SKILLS=(diagnose examtrack-code-style grill-me iterate pr-merge rate-project)
 
+# Moves a file of your own out of the way; a link is left to be replaced.
+back_up() {
+  local file=$1 target="$DEST/$1"
+  if [ -e "$target" ] && [ ! -L "$target" ]; then
+    mkdir -p "$(dirname "$BACKUP/$file")"
+    mv "$target" "$BACKUP/$file"
+    echo "Moved your old $file to $BACKUP/"
+  fi
+}
+
 link_files() {
   local file target
-  for file in "${LINKS[@]}"; do
+  for file in "$@"; do
     target="$DEST/$file"
     mkdir -p "$(dirname "$target")"
-    if [ -e "$target" ] && [ ! -L "$target" ]; then
-      mkdir -p "$(dirname "$BACKUP/$file")"
-      mv "$target" "$BACKUP/$file"
-      echo "Moved your old $file to $BACKUP/"
-    fi
+    back_up "$file"
     ln -sfn "$SRC/$file" "$target"
     echo "Linked $file"
   done
+}
+
+# settings.json names colours by Kitty slot, ansi256(N). Without those slots,
+# writes a copy that has colours-standard.json's colours in their place.
+set_up_settings() {
+  local new
+  if grep -qs '^color36 ' "$HOME/.config/kitty/kitty.conf"; then
+    link_files settings.json
+    return
+  fi
+  new=$(mktemp)
+  jq -s '(.[0] | del(.pluginConfigs[]?.options[]? | strings | select(startswith("ansi256(")))) * .[1]' \
+    "$SRC/settings.json" "$SRC/colours-standard.json" >"$new"
+  if [ ! -L "$DEST/settings.json" ] && cmp -s "$new" "$DEST/settings.json"; then
+    rm "$new"
+    return
+  fi
+  back_up settings.json
+  mv -f "$new" "$DEST/settings.json" # replaces a link, never writes through it
+  echo "Wrote settings.json with standard colours"
 }
 
 fetch_mods() {
@@ -60,7 +86,13 @@ copy_shared_skills() {
   done
 }
 
-link_files
+if ! command -v jq >/dev/null; then
+  echo "Install jq first: brew install jq" >&2
+  exit 1
+fi
+
+link_files "${LINKS[@]}"
+set_up_settings
 fetch_mods
 copy_shared_skills
 
@@ -68,5 +100,4 @@ if [ ! "$REPO" -ef "$REPOS/cc-setup" ]; then
   echo "Note: settings.json expects this repo at $REPOS/cc-setup."
   echo "Until it's there, the timestamps plugin won't load."
 fi
-command -v jq >/dev/null || echo "Note: install jq. The status line and one hook need it."
 echo "Done. Restart Claude Code."

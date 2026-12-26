@@ -1,0 +1,19 @@
+{
+  "env": { "CLAUDE_CODE_TMUX_TRUECOLOR": "1" },
+  "theme": "custom:cc-readable-transcript:nord",
+  "pluginConfigs": {
+    "cc-readable-transcript": {
+      "options": {
+        "tool": "#9da5b4",
+        "rowTint": "#353b48",
+        "spokenBackground": "#44608a"
+      }
+    },
+    "cc-code-map": {
+      "options": {
+        "quiet": "#9da5b4",
+        "picked": "#3a475b"
+      }
+    }
+  }
+}
