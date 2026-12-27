@@ -1,0 +1,40 @@
+name: test
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      LC_ALL: en_US.UTF-8 # as in a terminal: bash 3.2 reads some names differently
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lint the scripts
+        if: runner.os == 'Linux'
+        run: shellcheck -x install claude/*.sh claude/plugins/timestamps/scripts/*.sh tests/*.sh
+      # /bin/bash is 3.2 on a Mac, the oldest these run on.
+      - name: Test the installer
+        run: /bin/bash tests/install.test.sh
+      # Next to this repo, where the tests look for the hooks' own scripts.
+      - name: Fetch the hooks' scripts
+        run: |
+          git clone -q --depth 1 https://github.com/paulalden/cc-code-map ../cc-code-map
+          git clone -q --depth 1 https://github.com/paulalden/dotfiles ../dotfiles
+          command -v tmux || { [ "$RUNNER_OS" = Linux ] && sudo apt-get install -yq tmux || brew install tmux; }
+      - name: Test the settings, status line and timestamps
+        run: /bin/bash tests/claude.test.sh
+      # The version the mods are tested on.
+      - name: Validate the timestamps plugin
+        if: runner.os == 'Linux'
+        run: |
+          npm install -g @anthropic-ai/claude-code@2.1.326
+          claude plugin validate claude/plugins/timestamps

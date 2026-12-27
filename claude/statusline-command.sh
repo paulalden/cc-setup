@@ -1,132 +1,98 @@
 #!/usr/bin/env bash
-# Claude Code statusLine — mirrors the ZSH prompt style (Nord palette)
-# Receives JSON on stdin
+# Claude Code's status line, in the style of my zsh prompt. Reads JSON on stdin
+# and prints: folder · branch [changes] · model · how full things are.
 
-input=$(cat)
-
-# No jq -> no statusline, quietly (it is a display nicety, not a dependency).
+# No jq -> no status line, quietly: it's nice to have, not a dependency.
 command -v jq >/dev/null 2>&1 || exit 0
 
-# -- Extract fields from JSON --------------------------------------------------
-cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // empty')
-model=$(echo "$input" | jq -r '.model.display_name // empty')
-used_pct=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
-rate_pct=$(echo "$input" | jq -r '
-  (.rate_limits // []) |
-  if type == "array" then .[0].used_percentage
-  elif type == "object" then (.five_hour // .hour_5 // .[keys[0]]).used_percentage
-  else empty
-  end // empty' 2>/dev/null)
+GREY=$'\e[2;37m'
+BLUE=$'\e[34m'
+MAGENTA=$'\e[35m'
+GREEN=$'\e[32m'
+ORANGE=$'\e[38;5;208m'
+RED=$'\e[31m'
+RESET=$'\e[0m'
 
-# -- Directory (shorten $HOME to ~) -------------------------------------------
-home="$HOME"
-dir="${cwd/#$home/\~}"
+# One field a line, empty when missing. The usage limits have come both as a
+# list and as an object, so both are read.
+fields() {
+  jq -r '
+    (.workspace.current_dir // .cwd // ""),
+    (.model.display_name // ""),
+    ((.context_window.used_percentage | numbers | round) // ""),
+    ((.rate_limits
+      | if type == "array" then .[0]
+        elif type == "object" then .five_hour // .hour_5 // to_entries[0].value
+        else null end
+      | .used_percentage? | numbers | round) // "")' 2>/dev/null
+}
 
-# -- Git info (skip optional locks for speed) ----------------------------------
-git_info=""
-if branch=$(git --git-dir="$cwd/.git" --work-tree="$cwd" symbolic-ref --short HEAD 2>/dev/null \
-            || git --git-dir="$cwd/.git" --work-tree="$cwd" rev-parse --short HEAD 2>/dev/null); then
-  staged=0; modified=0; untracked=0; ahead=0; behind=0
+# "main [+1 !2 ?3 ⇡4 ⇣5]": staged, modified, new, to push, to pull. Prints
+# nothing outside a repo's top folder.
+git_info() {
+  local dir=$1 branch line counts=""
+  local staged=0 modified=0 untracked=0 ahead=0 behind=0
+  local repo=(git --no-optional-locks --git-dir="$dir/.git" --work-tree="$dir")
+
+  branch=$("${repo[@]}" symbolic-ref --short HEAD 2>/dev/null ||
+    "${repo[@]}" rev-parse --short HEAD 2>/dev/null) || return 0
+
   while IFS= read -r line; do
-    case "${line:0:2}" in
+    case "$line" in
       "##"*)
-        [[ "$line" =~ ahead\ ([0-9]+) ]]  && ahead="${BASH_REMATCH[1]}"
-        [[ "$line" =~ behind\ ([0-9]+) ]] && behind="${BASH_REMATCH[1]}"
+        [[ $line =~ ahead\ ([0-9]+) ]] && ahead=${BASH_REMATCH[1]}
+        [[ $line =~ behind\ ([0-9]+) ]] && behind=${BASH_REMATCH[1]}
         ;;
-      [ADMRC]\ |[ADMRC][ADMRC]*) ((staged++)) ;;
+      "??"*) untracked=$((untracked + 1)) ;;
+      *)
+        [[ $line == [ADMRC]* ]] && staged=$((staged + 1))
+        [[ $line == ?[MD]* ]] && modified=$((modified + 1))
+        ;;
     esac
-    case "${line:1:1}" in M|D) ((modified++)) ;; esac
-    case "${line:0:2}" in "??") ((untracked++)) ;; esac
-  done < <(git -C "$cwd" -c gc.auto=0 status --porcelain=v2 --branch 2>/dev/null)
+  done < <("${repo[@]}" status --porcelain=v1 --branch 2>/dev/null)
 
-  status_str=""
-  ((staged    > 0)) && status_str+=" +${staged}"
-  ((modified  > 0)) && status_str+=" !${modified}"
-  ((untracked > 0)) && status_str+=" ?${untracked}"
-  ((ahead     > 0)) && status_str+=" ⇡${ahead}"
-  ((behind    > 0)) && status_str+=" ⇣${behind}"
+  ((staged > 0)) && counts+=" +$staged"
+  ((modified > 0)) && counts+=" !$modified"
+  ((untracked > 0)) && counts+=" ?$untracked"
+  ((ahead > 0)) && counts+=" ⇡$ahead"
+  ((behind > 0)) && counts+=" ⇣$behind"
+  printf '%s' "$branch${counts:+ [${counts# }]}"
+}
 
-  if [[ -n "$status_str" ]]; then
-    git_info="${branch} [${status_str# }]"
-  else
-    git_info="${branch}"
-  fi
-fi
+# "Context:12% · Usage:5h:30%", coloured by the higher of the two.
+usage_info() {
+  local context=$1 rate=$2 text="" colour=$GREY
+  local higher=$((${context:-0} > ${rate:-0} ? ${context:-0} : ${rate:-0}))
 
+  [[ -n $context ]] && text="Context:$context%"
+  [[ -n $rate ]] && text+="${text:+ · }Usage:5h:$rate%"
+  ((higher >= 70)) && colour=$ORANGE
+  ((higher >= 90)) && colour=$RED
+  [[ -n $text ]] && printf '%s' "$colour$text$RESET"
+}
 
-# -- Assemble output (ANSI: Nord palette, dimmed-friendly) ---------------------
-# Grey  = \e[2;37m  (dim white, close to #4C566A feel in terminals)
-# Blue  = \e[34m    (branch, close to #5E81AC)
-# Magenta = \e[35m  (model, close to #B48EAD)
-# Reset = \e[0m
-
-GREY='\e[2;37m'
-BLUE='\e[34m'
-MAGENTA='\e[35m'
-GREEN='\e[32m'
-ORANGE='\e[38;5;208m'
-RED='\e[31m'
-RESET='\e[0m'
-
-parts=()
-
-# Directory
-parts+=("${GREY}${dir}${RESET}")
-
-# Git
-[[ -n "$git_info" ]] && parts+=("${BLUE}${git_info}${RESET}")
-
-# Model
-[[ -n "$model" ]] && parts+=("${MAGENTA}${model}${RESET}")
-
-# Advisor model (from settings; the statusline JSON has no advisor field)
-advisor=$(jq -r '.advisorModel // empty' "$HOME/.claude/settings.json" 2>/dev/null)
-[[ -n "$advisor" ]] && parts+=("${MAGENTA}Advisor:${advisor}${RESET}")
-
-# i-have-adhd always-on flag
-[[ -f "$HOME/.claude/.i-have-adhd-always" ]] && parts+=("${GREEN}ADHD${RESET}")
-
-
-# -- Combined context + rate-limit segment ------------------------------------
-# Format: "Context:X% · Usage:5h:X%"
-# Color is driven by whichever percentage is higher; thresholds 70% = orange, 90% = red.
-# Either half is omitted gracefully when the data is absent.
-combined_str=""
-if [[ -n "$used_pct" ]]; then
-  combined_str="Context:$(printf '%.0f' "$used_pct")%"
-fi
-if [[ -n "$rate_pct" ]]; then
-  rate_part="Usage:5h:$(printf '%.0f' "$rate_pct")%"
-  if [[ -n "$combined_str" ]]; then
-    combined_str="${combined_str} · ${rate_part}"
-  else
-    combined_str="$rate_part"
-  fi
-fi
-
-if [[ -n "$combined_str" ]]; then
-  # Determine the higher of the two percentages to pick colour
-  ctx_int=0
-  rate_int=0
-  [[ -n "$used_pct" ]] && ctx_int=$(printf '%.0f' "$used_pct")
-  [[ -n "$rate_pct" ]] && rate_int=$(printf '%.0f' "$rate_pct")
-  higher=$(( ctx_int > rate_int ? ctx_int : rate_int ))
-
-  if (( higher >= 90 )); then
-    combined_color=$RED
-  elif (( higher >= 70 )); then
-    combined_color=$ORANGE
-  else
-    combined_color=$GREY
-  fi
-  parts+=("${combined_color}${combined_str}${RESET}")
-fi
-
-# Join with separator
 output=""
-for part in "${parts[@]}"; do
-  [[ -n "$output" ]] && output+=" ${GREY}·${RESET} "
-  output+="$part"
-done
+# Adds a part to the line, in a colour, or nothing if it's empty.
+add() {
+  [[ -n $2 ]] || return 0
+  output+="${output:+ ${GREY}·${RESET} }$1$2$RESET"
+}
 
-printf "%b\n" "$output"
+{
+  IFS= read -r cwd
+  IFS= read -r model
+  IFS= read -r context
+  IFS= read -r rate
+} < <(fields)
+
+tilde="~" # bash would expand a bare one here
+add "$GREY" "${cwd/#$HOME/$tilde}"
+add "$BLUE" "$(git_info "$cwd")"
+add "$MAGENTA" "$model"
+# The JSON has no field for the advisor, so it's read from the settings.
+advisor=$(jq -r '.advisorModel // empty' "$HOME/.claude/settings.json" 2>/dev/null)
+add "$MAGENTA" "${advisor:+Advisor:$advisor}"
+[[ -f "$HOME/.claude/.i-have-adhd-always" ]] && add "$GREEN" ADHD
+add "" "$(usage_info "$context" "$rate")"
+
+printf '%s\n' "$output"

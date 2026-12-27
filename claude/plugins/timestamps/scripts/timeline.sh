@@ -19,14 +19,18 @@ esac
 slug=$(printf '%s' "$PWD" | sed 's/[^A-Za-z0-9]/-/g')
 proj="${HOME}/.claude/projects/${slug}"
 
+# shellcheck disable=SC2012 # the newest by date; Claude Code picks the names
 transcript=$(ls -t "${proj}"/*.jsonl 2>/dev/null | head -n 1 || true)
 if [ -z "$transcript" ]; then
   echo "No transcript found for $PWD (looked in ${proj})." >&2
   exit 0
 fi
 
-jq -r '
-  select(.type == "user" or .type == "assistant")
+# A session that is still running can end in half a line, so one that isn't JSON
+# is skipped, as is a line with no time that can be read.
+jq -Rr '
+  fromjson?
+  | (select(.type == "user" or .type == "assistant")
   | select(.timestamp != null)
   | (.timestamp
       | sub("\\.[0-9]+Z$"; "Z")
@@ -41,5 +45,5 @@ jq -r '
       (.message.content[]?
         | select(.type == "text" and (.text | length) > 0)
         | "\($t)  claude  \((.text | gsub("\n"; " "))[0:100])")
-    end
+    end)?
 ' "$transcript" | tail -n "$count"

@@ -2,7 +2,8 @@
 
 # Sets up Claude Code on this Mac: links the files in claude/ into ~/.claude/,
 # clones the two mods, and copies ExamTrack's skills if claude-shared is here.
-# Without my Kitty colours, settings.json is written with standard ones instead.
+# settings.json fits my own Mac, so any other gets a copy, with its paths and
+# colours changed to suit.
 # Safe to run again. A file it would replace is moved to ~/.claude/backups/.
 
 set -euo pipefail
@@ -10,7 +11,8 @@ set -euo pipefail
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 SRC="$REPO/claude"
 DEST="$HOME/.claude"
-REPOS="$HOME/Personal/repos" # settings.json names this folder
+REPOS="$(dirname "$REPO")" # the mods go next to this repo
+NAMED_REPOS="$REPOS"       # what settings.json should call that folder
 SHARED="${CLAUDE_SHARED:-$REPOS/claude-shared/main}"
 BACKUP="$DEST/backups/cc-setup-$(date +%Y%m%d-%H%M%S)"
 
@@ -23,6 +25,38 @@ LINKS=(
 )
 MODS=(cc-readable-transcript cc-code-map)
 SHARED_SKILLS=(diagnose examtrack-code-style grill-me iterate pr-merge rate-project)
+
+check_tools() {
+  local tool
+  for tool in git jq; do
+    if ! command -v "$tool" >/dev/null; then
+      echo "Install $tool first: brew install $tool" >&2
+      exit 1
+    fi
+  done
+}
+
+# Reads where settings.json says things are, which is where they are on my Mac:
+# the folder of the first mod it names, and the home that holds my decisions.
+read_my_folders() {
+  MY_REPOS=$(jq -er '.env.CLAUDE_CODE_PLUGIN_DIRS | capture("^(?<dir>[^:]+)/cc-").dir' "$SRC/settings.json")
+  MY_HOME=$(jq -er '.permissions.additionalDirectories[]
+    | capture("^(?<dir>.+)/\\.claude/decisions$").dir' "$SRC/settings.json")
+  [ ! "$REPO" -ef "${MY_REPOS/#\~/$HOME}/cc-setup" ] || NAMED_REPOS="$MY_REPOS"
+}
+
+# settings.json uses this folder in shell commands and in a list split at
+# colons, so an odd name would break them.
+check_folder() {
+  if [ "$(basename "$REPO")" != cc-setup ]; then
+    echo "This folder must be called cc-setup, not $(basename "$REPO")." >&2
+    exit 1
+  fi
+  if [[ $NAMED_REPOS != "$MY_REPOS" && $REPOS == *[!A-Za-z0-9/._-]* ]]; then
+    echo "Move this repo to a folder with no spaces or symbols in its path." >&2
+    exit 1
+  fi
+}
 
 # Moves a file of your own out of the way; a link is left to be replaced.
 back_up() {
@@ -38,6 +72,8 @@ link_files() {
   local file target
   for file in "$@"; do
     target="$DEST/$file"
+    [ "$(readlink "$target")" != "$SRC/$file" ] || continue
+    [ -d "$(dirname "$target")" ] || back_up "$(dirname "$file")" # a file where a folder goes
     mkdir -p "$(dirname "$target")"
     back_up "$file"
     ln -sfn "$SRC/$file" "$target"
@@ -45,32 +81,49 @@ link_files() {
   done
 }
 
-# settings.json names colours by Kitty slot, ansi256(N). Without those slots,
-# writes a copy that has colours-standard.json's colours in their place.
+# settings.json suits my Mac: it names files in my home, and colours by their
+# number in my Kitty theme, ansi256(N). My Mac gets a link to it. Any other gets
+# a copy, which names that Mac's folders, and has standard colours if Kitty
+# lacks mine.
+# 36 is the highest number used, so a kitty.conf that sets it sets them all.
 set_up_settings() {
-  local new
-  if grep -qs '^color36 ' "$HOME/.config/kitty/kitty.conf"; then
+  local has_kitty=false
+  ! grep -qs '^color36 ' "$HOME/.config/kitty/kitty.conf" || has_kitty=true
+  if [ "$HOME" = "$MY_HOME" ] && [ "$NAMED_REPOS" = "$MY_REPOS" ] && $has_kitty; then
     link_files settings.json
     return
   fi
   new=$(mktemp)
-  jq -s '(.[0] | del(.pluginConfigs[]?.options[]? | strings | select(startswith("ansi256(")))) * .[1]' \
-    "$SRC/settings.json" "$SRC/colours-standard.json" >"$new"
+  trap 'rm -f "$new"' EXIT # so not a local: the function has ended by then
+  jq --arg my_home "$MY_HOME/" --arg home "$HOME/" \
+    --arg my_repos "$MY_REPOS/" --arg repos "$NAMED_REPOS/" --argjson has_kitty $has_kitty \
+    --slurpfile standard "$SRC/colours-standard.json" '
+    def swap($old; $new): split($old) | join($new);
+    walk(if type == "string" then swap($my_repos; $repos) | swap($my_home; $home) else . end)
+    | if $has_kitty then .
+      else del(.pluginConfigs[]?.options[]? | strings | select(startswith("ansi256("))) * $standard[0]
+      end' "$SRC/settings.json" >"$new"
   if [ ! -L "$DEST/settings.json" ] && cmp -s "$new" "$DEST/settings.json"; then
-    rm "$new"
     return
   fi
   back_up settings.json
-  mv -f "$new" "$DEST/settings.json" # replaces a link, never writes through it
-  echo "Wrote settings.json with standard colours"
+  [ ! -L "$DEST/settings.json" ] || rm "$DEST/settings.json" # mv would follow a link to a folder
+  mv -f "$new" "$DEST/settings.json"
+  echo "Wrote settings.json for this Mac"
 }
 
+# Fails if a mod couldn't be cloned, once it has tried them all.
 fetch_mods() {
-  local mod
+  local mod status=0
   mkdir -p "$REPOS"
   for mod in "${MODS[@]}"; do
-    [ -d "$REPOS/$mod" ] || git clone "https://github.com/paulalden/$mod" "$REPOS/$mod"
+    [ ! -d "$REPOS/$mod" ] || continue
+    if ! git clone "https://github.com/paulalden/$mod" "$REPOS/$mod"; then
+      echo "Couldn't clone $mod." >&2
+      status=1
+    fi
   done
+  return $status
 }
 
 copy_shared_skills() {
@@ -81,23 +134,26 @@ copy_shared_skills() {
   fi
   for skill in "${SHARED_SKILLS[@]}"; do
     [ ! -e "$DEST/skills/$skill" ] || continue
+    if [ ! -d "$SHARED/skills/$skill" ]; then
+      echo "claude-shared has no skill called $skill, so it's left out."
+      continue
+    fi
     cp -R "$SHARED/skills/$skill" "$DEST/skills/$skill"
     echo "Copied skill $skill"
   done
 }
 
-if ! command -v jq >/dev/null; then
-  echo "Install jq first: brew install jq" >&2
-  exit 1
-fi
-
+check_tools
+read_my_folders
+check_folder
 link_files "${LINKS[@]}"
 set_up_settings
-fetch_mods
+mods_ok=true
+fetch_mods || mods_ok=false
 copy_shared_skills
 
-if [ ! "$REPO" -ef "$REPOS/cc-setup" ]; then
-  echo "Note: settings.json expects this repo at $REPOS/cc-setup."
-  echo "Until it's there, the timestamps plugin won't load."
+if ! $mods_ok; then
+  echo "Everything else is set up. Run install again to finish." >&2
+  exit 1
 fi
 echo "Done. Restart Claude Code."

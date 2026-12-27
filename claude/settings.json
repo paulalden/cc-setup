@@ -86,7 +86,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "! command -v node >/dev/null || \"$HOME/.claude/hooks/context-mode-cache-heal.mjs\""
+            "command": "[ ! -x ~/.claude/hooks/context-mode-cache-heal.mjs ] || ! command -v node >/dev/null || ~/.claude/hooks/context-mode-cache-heal.mjs"
           },
           {
             "type": "command",

@@ -13,6 +13,9 @@
 
 input=$(cat)
 
+# No jq -> no timestamps, quietly.
+command -v jq >/dev/null 2>&1 || exit 0
+
 if [ -n "${CLAUDE_TIMESTAMPS_DEBUG:-}" ]; then
   printf '%s\n' "$input" >>"${HOME}/.claude/timestamps-debug.log"
 fi
@@ -35,4 +38,4 @@ printf '%s' "$input" | jq -c --arg prefix "$prefix" '
   else
     empty
   end
-' 2>/dev/null
+' 2>/dev/null || true
