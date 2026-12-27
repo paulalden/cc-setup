@@ -118,3 +118,7 @@ bash tests/claude.test.sh
 ```
 
 GitHub runs them on Linux and macOS, and checks the scripts with ShellCheck.
+
+## Licence
+
+[MIT](LICENSE)
