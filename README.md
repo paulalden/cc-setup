@@ -51,6 +51,10 @@ Three are different:
   another folder. They are `diagnose`, `examtrack-code-style`, `grill-me`,
   `iterate`, `pr-merge` and `rate-project`.
 
+It doesn't fetch [Impeccable](https://impeccable.style), a design checker for
+web pages. `settings.json` has its hooks, which do nothing without it. To add it:
+`npx impeccable install --providers=claude --scope=global --no-hooks`.
+
 If a download fails, `install` sets up the rest and says so. Run it again to
 finish.
 
