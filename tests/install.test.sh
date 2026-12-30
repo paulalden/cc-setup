@@ -7,7 +7,7 @@
 # shellcheck source=tests/helpers.sh
 source "$(dirname "${BASH_SOURCE[0]}")/helpers.sh" || exit 1
 
-for mod in cc-readable-transcript cc-code-map; do
+for mod in cc-readable-transcript cc-code-map cc-context-bar; do
   git init -q "$work/github/$mod"
   git -C "$work/github/$mod" commit -q --allow-empty -m first
 done
@@ -63,7 +63,7 @@ check 'new Mac: paths are in this home' \
 check 'new Mac: all the permissions are kept' \
   "$(jq -c '.permissions | .allow, .deny' "$settings")" \
   "$(jq -c '.permissions | .allow, .deny' "$repo/claude/settings.json")"
-for mod in cc-readable-transcript cc-code-map; do
+for mod in cc-readable-transcript cc-code-map cc-context-bar; do
   check "new Mac: $mod is cloned" "$([ -d "$HOME/Personal/repos/$mod/.git" ] && echo yes)" yes
 done
 has 'new Mac: says the ExamTrack skills are left out' "$out" 'No claude-shared'
@@ -206,7 +206,7 @@ check 'another folder: a copy, even on my Mac' "$(kind "$settings")" file
 lacks 'another folder: the usual one is not named' "$(jq '.env, .hooks' "$settings")" Personal/repos
 check 'another folder: the plugins are where settings.json says' \
   "$(jq -r .env.CLAUDE_CODE_PLUGIN_DIRS "$settings")" \
-  "$HOME/code/cc-readable-transcript:$HOME/code/cc-code-map:$HOME/code/cc-setup/claude/plugins/timestamps"
+  "$HOME/code/cc-readable-transcript:$HOME/code/cc-code-map:$HOME/code/cc-setup/claude/plugins/timestamps:$HOME/code/cc-context-bar"
 check 'another folder: the mods are there' "$([ -d "$HOME/code/cc-code-map/.git" ] && echo yes)" yes
 
 for folder in 'my code/cc-setup' code/setup; do

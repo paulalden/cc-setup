@@ -44,8 +44,9 @@ Three are different:
 
 ## What it fetches
 
-- **Two mods:** [cc-readable-transcript](https://github.com/paulalden/cc-readable-transcript)
-  and [cc-code-map](https://github.com/paulalden/cc-code-map).
+- **Three mods:** [cc-readable-transcript](https://github.com/paulalden/cc-readable-transcript),
+  [cc-code-map](https://github.com/paulalden/cc-code-map) and
+  [cc-context-bar](https://github.com/paulalden/cc-context-bar).
 - **ExamTrack's skills:** copied from their private `claude-shared` repo, if
   it's next to this one, in `claude-shared/main`. Set `CLAUDE_SHARED` to use
   another folder. They are `diagnose`, `examtrack-code-style`, `grill-me`,
@@ -61,6 +62,7 @@ cd ~/Personal/repos
 git -C cc-setup pull
 git -C cc-readable-transcript pull
 git -C cc-code-map pull
+git -C cc-context-bar pull
 cc-setup/install
 ```
 
@@ -80,8 +82,8 @@ delete it from `~/.claude/skills/` first.
 2. Move your old files back from `~/.claude/backups/cc-setup-…/`. The name ends
    with the date and time.
 3. Delete any ExamTrack skills you don't want from `~/.claude/skills/`.
-4. Delete `cc-setup`, `cc-readable-transcript` and `cc-code-map` from
-   `~/Personal/repos/`.
+4. Delete `cc-setup`, `cc-readable-transcript`, `cc-code-map` and
+   `cc-context-bar` from `~/Personal/repos/`.
 
 My dotfiles' `uninstall` does step 1 too.
 

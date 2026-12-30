@@ -23,7 +23,7 @@ LINKS=(
   hooks/context-mode-cache-heal.mjs
   skills/pr-summary
 )
-MODS=(cc-readable-transcript cc-code-map)
+MODS=(cc-readable-transcript cc-code-map cc-context-bar)
 SHARED_SKILLS=(diagnose examtrack-code-style grill-me iterate pr-merge rate-project)
 
 check_tools() {
