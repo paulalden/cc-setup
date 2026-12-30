@@ -6,8 +6,8 @@ this one, so you only need one of the two.
 
 ## Install
 
-You need git, [Claude Code](https://code.claude.com/docs) and `jq`. One hook also
-uses Node, and is skipped without it.
+You need a Mac with git, [Claude Code](https://code.claude.com/docs) and `jq`.
+One hook also uses Node, and is skipped without it.
 
 ```bash
 git clone https://github.com/paulalden/cc-setup.git ~/Personal/repos/cc-setup
@@ -118,6 +118,7 @@ bash tests/claude.test.sh
 ```
 
 GitHub runs them on Linux and macOS, and checks the scripts with ShellCheck.
+There, a skipped test counts as a failure.
 
 ## Licence
 

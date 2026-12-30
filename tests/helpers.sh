@@ -36,6 +36,12 @@ lacks() {
   report "$1" "$([[ $2 != *"$3"* ]] && echo yes)" "wanted it without: $3" "$(grep -F -- "$3" <<<"$2")"
 }
 
+# A skip is fine on your own machine. On GitHub, which sets CI, it's a failure.
+skipped() {
+  echo "$1"
+  [[ -z ${CI:-} ]] || report 'nothing is skipped on CI' no 'want: every hook tested' "$1"
+}
+
 finish() {
   echo "$passed passed, $failed failed"
   [[ $passed -gt 0 && $failed -eq 0 ]]

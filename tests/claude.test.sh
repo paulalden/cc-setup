@@ -23,7 +23,7 @@ for file in skills/*/SKILL.md; do
 done
 
 for rule in 'rm -rf*' 'rm -r*' 'git push --force*' 'git push -f*' 'git reset*' 'sudo *' \
-  'rm -fR*' 'rm -vr*' 'find * -delete*' 'rails db:drop*' 'rake db:drop*'; do
+  'rm -fR*' 'rm -vr*' 'rm -f -R*' 'find * -delete*' 'find * -exec rm*' 'rails db:drop*' 'rake db:drop*'; do
   check "blocked: $rule" \
     "$(jq --arg r "Bash($rule)" '.permissions.deny | index($r) != null' settings.json)" true
 done
@@ -99,7 +99,7 @@ if [ -d "$repo/../cc-code-map" ]; then
   run_hook Stop commit-per-turn "$turn"
   check 'real hooks: a commit when it does' "$(git -C "$work/turn" log --format=%s)" 'Claude: turn'
 else
-  echo "No cc-code-map next to this repo, so its hooks aren't tested."
+  skipped "No cc-code-map next to this repo, so its hooks aren't tested."
 fi
 
 if [ -d "$repo/../dotfiles" ] && command -v tmux >/dev/null; then
@@ -128,7 +128,7 @@ if [ -d "$repo/../dotfiles" ] && command -v tmux >/dev/null; then
   check 'real hooks: the tmux dot and text colour' "$(paste -sd, "$work/tmux.out")" \
     'working,urgent,working,done,dot:,default,fg=#dadada,style:'
 else
-  echo "No dotfiles next to this repo, or no tmux, so the tmux hooks aren't tested."
+  skipped "No dotfiles next to this repo, or no tmux, so the tmux hooks aren't tested."
 fi
 export HOME=$stand_in_home
 

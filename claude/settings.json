@@ -2,6 +2,7 @@
   "env": {
     "ENABLE_LSP_TOOL": "1",
     "CLAUDE_CODE_PLUGIN_DIRS": "~/Personal/repos/cc-readable-transcript:~/Personal/repos/cc-code-map:~/Personal/repos/cc-setup/claude/plugins/timestamps",
+    "CLAUDE_CODE_PLUGIN_DIR_WATCH": "1",
     "CUSTOMER_RELEASE_NOTES_DIR": "/Users/paul/Dev/customer-release-notes/main"
   },
   "attribution": {
@@ -64,10 +65,12 @@
       "Bash(rm -fr*)",
       "Bash(rm -R*)",
       "Bash(rm -f -r*)",
+      "Bash(rm -f -R*)",
       "Bash(rm --recursive*)",
       "Bash(rm -fR*)",
       "Bash(rm -vr*)",
       "Bash(find * -delete*)",
+      "Bash(find * -exec rm*)",
       "Bash(rails destroy*)",
       "Bash(rails db:drop*)",
       "Bash(rails db:reset*)",
